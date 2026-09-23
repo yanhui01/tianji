@@ -1,5 +1,5 @@
 server:
-  port: 8093  #端口
+  port: 18093  #端口
   tomcat:
     uri-encoding: UTF-8   #服务编码
 spring:
@@ -25,6 +25,8 @@ spring:
           - data-id: shared-mq.yaml # 共享mq配置
             refresh: false
           - data-id: shared-xxljob.yaml # 共享job配置
+            refresh: false
+          - data-id: shared-${spring.profiles.active}.yaml # 当前环境的共享覆盖配置
             refresh: false
 tj:
   swagger:

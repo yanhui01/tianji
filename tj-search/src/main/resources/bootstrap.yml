@@ -1,5 +1,5 @@
 server:
-  port: 8083  #端口
+  port: 18083  #端口
   tomcat:
     uri-encoding: UTF-8   #服务编码
 spring:
@@ -23,6 +23,8 @@ spring:
           - data-id: shared-feign.yaml # 共享feign配置
             refresh: false
           - data-id: shared-mq.yaml # 共享MQ配置
+            refresh: false
+          - data-id: shared-${spring.profiles.active}.yaml # 当前环境的共享覆盖配置
             refresh: false
 tj:
   swagger:
