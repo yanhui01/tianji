@@ -9,3 +9,7 @@ spring:
 logging:
   level:
     com.tianji: debug
+tj:
+  jdbc:
+    host: 127.0.0.1
+    port: 13306

@@ -1,3 +1,7 @@
+server:
+  # 本地网关与服务器网关分别使用不同端口，避免端口冲突。
+  port: 10011
+
 spring:
   cloud:
     nacos:
