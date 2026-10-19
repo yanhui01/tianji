@@ -4,7 +4,9 @@ import cn.hutool.db.Page;
 import com.tianji.common.domain.dto.PageDTO;
 import com.tianji.common.domain.query.PageQuery;
 import com.tianji.common.utils.UserContext;
+import com.tianji.learning.domain.dto.LearningPlanDTO;
 import com.tianji.learning.domain.vo.LearningLessonVO;
+import com.tianji.learning.domain.vo.LearningPlanPageVO;
 import io.swagger.annotations.Api;
 import io.swagger.annotations.ApiImplicitParam;
 import io.swagger.annotations.ApiOperation;
@@ -14,6 +16,7 @@ import com.tianji.learning.domain.po.LearningLesson;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.RestController;
 
+import javax.validation.Valid;
 import java.util.Collections;
 
 /**
@@ -72,5 +75,17 @@ public class LearningLessonController {
     @ApiOperation("统计指定课程的学习人数")
     public Integer countLearningLessonByCourse (@PathVariable Long courseId) {
         return learningLessonService.countLearningLessonByCourse(courseId);
+    }
+    @PostMapping("/plans")
+    @ApiOperation("创建学习计划")
+    public void createLearningPlans(@Valid @RequestBody LearningPlanDTO learningPlanDTO) {
+        learningLessonService.createLearningPlan(learningPlanDTO.getCourseId(), learningPlanDTO.getFreq());
+    }
+
+    @GetMapping("/plans")
+    @ApiOperation("查询学习计划")
+    public LearningPlanPageVO queryMyPlans (PageQuery pageQuery) {
+        return learningLessonService.queryMyPlans(pageQuery);
+
     }
 }
