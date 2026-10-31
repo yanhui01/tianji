@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.tianji.learning.mapper.PointsRecordMapper">
+
+    <select id="queryTodayPoints" resultType="java.lang.Integer">
+        SELECT SUM(points) FROM points_record
+        WHERE user_id = #{userId}
+        AND type = #{type}
+        AND create_time &gt;= #{begin}
+        AND create_time &lt; #{end}
+    </select>
+    <select id="queryMyPointsToday" resultType="com.tianji.learning.domain.po.PointsRecord">
+        SELECT type, sum(points) as points  FROM points_record
+        WHERE user_id = #{userId}
+        AND create_time &gt;= #{begin}
+        AND create_time &lt; #{end}
+        GROUP BY type
+    </select>
+</mapper>
