@@ -242,11 +242,15 @@ public class RefundApplyServiceImpl extends ServiceImpl<RefundApplyMapper, Refun
             uIds.add(record.getApprover());
         }
         uIds.remove(null);
-        List<UserDTO> userDTOS = userClient.queryUserByIds(uIds);
-        if (userDTOS.size() != uIds.size()) {
-            throw new BizIllegalException("用户数据有误");
+        if (CollUtils.isEmpty(uIds)) {
+            return new HashMap<>();
         }
-        return userDTOS.stream().collect(Collectors.toMap(UserDTO::getId, u -> u));
+        List<UserDTO> userDTOS = userClient.queryUserByIds(uIds);
+        if (CollUtils.isEmpty(userDTOS)) {
+            return new HashMap<>();
+        }
+        // 历史数据中可能存在已删除的用户，查不到的用户直接跳过，由 RoleCache 兜底显示 "--"，避免整个分页接口失败
+        return userDTOS.stream().collect(Collectors.toMap(UserDTO::getId, u -> u, (a, b) -> a));
     }
 
     @Override
