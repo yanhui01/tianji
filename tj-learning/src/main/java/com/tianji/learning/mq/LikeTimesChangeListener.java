@@ -1,8 +1,11 @@
 package com.tianji.learning.mq;
 
 import com.tianji.api.dto.remark.LikedTimesDTO;
+import com.tianji.common.constants.MqConstants;
+import com.tianji.learning.constants.RedisConstants;
 import com.tianji.learning.domain.po.InteractionReply;
 import com.tianji.learning.service.IInteractionReplyService;
+import io.netty.handler.codec.mqtt.MqttMessageType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.ExchangeTypes;
@@ -27,7 +30,7 @@ public class LikeTimesChangeListener {
     @RabbitListener(bindings = @QueueBinding(
             value = @Queue(value = "qa.liked.times.queue", durable = "true"),
             exchange = @Exchange(name = LIKE_RECORD_EXCHANGE,type = ExchangeTypes.TOPIC),
-            key = "QA_LIKED_TIMES_KEY"
+            key = MqConstants.Key.QA_LIKED_TIMES_KEY
     ))
     public void listenReplyLikeTimesChange(List<LikedTimesDTO> dtos) {
         log.debug("监听到问答点赞次数变化");

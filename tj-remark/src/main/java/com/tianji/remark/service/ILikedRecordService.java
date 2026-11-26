@@ -1,5 +1,6 @@
 package com.tianji.remark.service;
 
+import com.tianji.api.dto.remark.LikedTimesDTO;
 import com.tianji.remark.domain.dto.LikeRecordFormDTO;
 import com.tianji.remark.domain.po.LikedRecord;
 import com.baomidou.mybatisplus.extension.service.IService;

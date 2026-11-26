@@ -6,6 +6,8 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.tianji.api.client.remark.RemarkClient;
 import com.tianji.api.client.user.UserClient;
 import com.tianji.api.dto.user.UserDTO;
+import com.tianji.common.autoconfigure.mq.RabbitMqHelper;
+import com.tianji.common.constants.MqConstants;
 import com.tianji.common.domain.dto.PageDTO;
 import com.tianji.common.utils.BeanUtils;
 import com.tianji.common.utils.CollUtils;
@@ -22,6 +24,7 @@ import com.tianji.learning.service.IInteractionQuestionService;
 import com.tianji.learning.service.IInteractionReplyService;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import lombok.RequiredArgsConstructor;
+import org.springframework.amqp.core.ExchangeTypes;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
@@ -45,6 +48,7 @@ public class InteractionReplyServiceImpl extends ServiceImpl<InteractionReplyMap
     private final InteractionQuestionMapper questionMapper;
     private final UserClient userClient;
     private final RemarkClient remarkClient;
+    private final RabbitMqHelper mqHelper;
 
     @Override
     public void addReply(ReplyDTO replyDTO) {
@@ -74,10 +78,19 @@ public class InteractionReplyServiceImpl extends ServiceImpl<InteractionReplyMap
                         .setSql(isAnswer, "answer_times = answer_times + 1")
                         .set(status, InteractionQuestion::getStatus, QuestionStatus.UN_CHECK.getValue())
         );
+
+        // 6. 发送消息给mq
+        if (isAnswer) {
+            mqHelper.send(
+                    MqConstants.Exchange.LEARNING_EXCHANGE,
+                    MqConstants.Key.WRITE_REPLY,
+                    userId
+            );
+        }
     }
 
     @Override
-    public PageDTO<ReplyVO> pageReply(ReplyPageQuery query , boolean forAdmin) {
+    public PageDTO<ReplyVO> pageReply(ReplyPageQuery query, boolean forAdmin) {
         // 1. 参数校验
         Long questionId = query.getQuestionId();
         Long answerId = query.getAnswerId();
@@ -104,9 +117,11 @@ public class InteractionReplyServiceImpl extends ServiceImpl<InteractionReplyMap
         Set<Long> userIds = new HashSet<>();
         Set<Long> answerIds = new HashSet<>();
         for (InteractionReply r : records) {
-            userIds.add(r.getUserId());
+            if (!r.getAnonymity() || forAdmin) {
+                userIds.add(r.getUserId());
+            }
             userIds.add(r.getTargetUserId());
-            answerIds.add(r.getAnswerId());
+            answerIds.add(r.getId());
         }
 
         userIds.remove(null);
@@ -145,14 +160,14 @@ public class InteractionReplyServiceImpl extends ServiceImpl<InteractionReplyMap
         Set<Long> userIds = new HashSet<>();
         userIds.add(reply.getUserId());
         // 2.2.查询评论目标，如果评论目标不是匿名，则需要查询出目标回复的用户id
-        if (reply.getTargetReplyId() != null && reply.getTargetReplyId() != 0){
+        if (reply.getTargetReplyId() != null && reply.getTargetReplyId() != 0) {
             InteractionReply byId = getById(reply.getTargetReplyId());
             if (!byId.getAnonymity()) {
                 userIds.add(byId.getUserId());
             }
         }
         Map<Long, UserDTO> userMap = new HashMap<>(userIds.size());
-        if(userIds.size() > 0) {
+        if (userIds.size() > 0) {
             List<UserDTO> users = userClient.queryUserByIds(userIds);
             userMap = users.stream().collect(Collectors.toMap(UserDTO::getId, u -> u));
         }

@@ -32,7 +32,7 @@ import com.tianji.course.utils.CategoryDataWrapper;
 import com.tianji.course.utils.CategoryDataWrapper2;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -54,7 +54,7 @@ import java.util.stream.Collectors;
 public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, Category> implements ICategoryService {
 
     @Autowired
-    private RedisTemplate redisTemplate;
+    private StringRedisTemplate redisTemplate;
 
     @Autowired
     private SubjectCategoryMapper subjectCategoryMapper;
@@ -279,7 +279,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, Category> i
         //5.启用或禁用关联课程分类
         if (CollUtils.isNotEmpty(childCategoryIds)) {
             //5.1更新条件
-            LambdaUpdateWrapper<Category> updateWrapper = new LambdaUpdateWrapper();
+            LambdaUpdateWrapper<Category> updateWrapper = new LambdaUpdateWrapper<>();
             updateWrapper.in(Category::getId, childCategoryIds);
             Category updateCategory = new Category();
             updateCategory.setStatus(categoryDisableOrEnableDTO.getStatus());

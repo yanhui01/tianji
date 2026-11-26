@@ -8,6 +8,7 @@ import com.tianji.common.autoconfigure.redisson.annotations.Lock;
 import com.tianji.common.constants.MqConstants;
 import com.tianji.common.domain.dto.PageDTO;
 import com.tianji.common.exceptions.BizIllegalException;
+import com.tianji.common.exceptions.DbException;
 import com.tianji.common.utils.BeanUtils;
 import com.tianji.common.utils.CollUtils;
 import com.tianji.common.utils.DateUtils;
@@ -20,10 +21,12 @@ import com.tianji.promotion.domain.po.UserCoupon;
 import com.tianji.promotion.domain.query.UserCouponQuery;
 import com.tianji.promotion.domain.vo.CouponVO;
 import com.tianji.promotion.enums.ExchangeCodeStatus;
+import com.tianji.promotion.enums.UserCouponStatus;
 import com.tianji.promotion.mapper.CouponMapper;
 import com.tianji.promotion.mapper.UserCouponMapper;
 import com.tianji.promotion.service.IExchangeCodeService;
 import com.tianji.promotion.service.IUserCouponService;
+import com.tianji.promotion.strategy.discount.DiscountStrategy;
 import com.tianji.promotion.utils.CodeUtil;
 import com.tianji.promotion.utils.MyLock;
 import com.tianji.promotion.utils.RedisLock;
@@ -208,6 +211,92 @@ public class UserCouponServiceImpl extends ServiceImpl<UserCouponMapper, UserCou
         List<Coupon> coupons = couponMapper.selectBatchIds(couponIds);
         List<CouponVO> list = BeanUtils.copyList(coupons, CouponVO.class);
         return PageDTO.of(page, list);
+    }
+
+    @Override
+    @Transactional
+    public void writeOffCoupon(List<Long> userCouponIds) {
+        //1.查询用户优惠券
+        List<UserCoupon> userCoupons = listByIds(userCouponIds);
+        if (CollUtils.isEmpty(userCoupons)) {
+            return;
+        }
+        //2.处理数据
+        List<UserCoupon> list = userCoupons.stream()
+                // 过滤掉无效数据
+                .filter(uc -> {
+                    if (uc == null) {
+                        return false;
+                    }
+                    if (uc.getStatus() != UserCouponStatus.UNUSED) {
+                        return false;
+                    }
+                    LocalDateTime now = LocalDateTime.now();
+                    return !now.isBefore(uc.getTermBeginTime()) && !now.isAfter(uc.getTermEndTime());
+                })
+                //组织新数据
+                .map(uc -> {
+                    UserCoupon c = new UserCoupon();
+                    c.setId(uc.getId());
+                    c.setStatus(UserCouponStatus.USED);
+                    return c;
+                }).collect(Collectors.toList());
+        //3.更新数据库
+        boolean success = updateBatchById(list);
+        if (!success) {
+            return;
+        }
+        //4.更新coupon表已用数量
+        List<Long> couponIds = userCoupons.stream().map(UserCoupon::getCouponId).collect(Collectors.toList());
+        int count = couponMapper.incrUsedNum(couponIds, 1);
+        if (count < 1) {
+            throw new DbException("优惠券使用失败");
+        }
+
+
+    }
+
+    @Override
+    @Transactional
+    public void refundCoupon(List<Long> userCouponIds) {
+        //1.查询用户优惠券
+        List<UserCoupon> userCoupons = listByIds(userCouponIds);
+        if (CollUtils.isEmpty(userCoupons)) {
+            return;
+        }
+        //2.处理优惠券信息
+        List<UserCoupon> list = userCoupons.stream()
+                .filter(uc -> uc != null && uc.getStatus() == UserCouponStatus.USED)
+                .map(uc -> {
+                    UserCoupon c = new UserCoupon();
+                    c.setId(uc.getId());
+                    // 3.判断有效期，是否已经过期，如果过期，则状态为 已过期，否则状态为 未使用
+                    LocalDateTime now = LocalDateTime.now();
+                    UserCouponStatus status = now.isAfter(uc.getTermEndTime()) ?
+                            UserCouponStatus.EXPIRED : UserCouponStatus.UNUSED;
+                    c.setStatus(status);
+                    return c;
+                }).collect(Collectors.toList());
+        boolean success = updateBatchById(list);
+        if (!success) {
+            return;
+        }
+        //4.更新coupon表已用数量
+        List<Long> couponIds = userCoupons.stream().map(UserCoupon::getCouponId).collect(Collectors.toList());
+        int count = couponMapper.incrUsedNum(couponIds, -1);
+        if (count < 1) {
+            throw new DbException("优惠券退款失败");
+        }
+    }
+
+    @Override
+    public List<String> queryDiscountRules(List<Long> userCouponIds) {
+        //1.查询优惠券信息
+        List<Coupon> coupons = baseMapper.queryMyCouponByUserIds(userCouponIds, UserCouponStatus.USED);
+        //2.转换规则
+        return coupons.stream()
+                .map(c -> DiscountStrategy.getDiscount(c.getDiscountType()).getRule(c)
+                ).collect(Collectors.toList());
     }
 
     private void saveUserCoupon(Long userId, Coupon coupon) {

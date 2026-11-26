@@ -52,8 +52,8 @@ public class LearningRecordDelayTaskHandler {
                 //1.获取到期的延迟任务
                 DelayTask<RecordTaskData> task = queue.take();
                 //2.查询redis缓存
-                RecordTaskData data = task.getData();
-                LearningRecord record = readRecordCache(data.lessonId, data.sectionId);
+                RecordTaskData data = task.getData(); //延迟任务
+                LearningRecord record = readRecordCache(data.lessonId, data.sectionId);//缓存
                 if (record == null) continue;
                 //3.比较数据moment
                 if(!data.getMoment().equals(record.getMoment())){

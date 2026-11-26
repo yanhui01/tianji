@@ -45,6 +45,12 @@ public class CouponController {
         return couponService.queryCouponPage(query);
     }
 
+    @PutMapping("/{id}")
+    @ApiOperation("修改优惠券接口")
+    public void updateCouponById(@RequestBody @Valid CouponFormDTO dto) {
+        couponService.updateCouponById(dto);
+    }
+
     @GetMapping("/{id}")
     @ApiOperation("根据id查询优惠券接口")
     public CouponDetailVO couponById(@PathVariable("id") Long id) {

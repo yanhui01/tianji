@@ -77,5 +77,7 @@ public interface MqConstants {
 
         /*领取优惠券的key*/
         String COUPON_RECEIVE = "coupon.receive";
+
+        String EXAM_FINISHED = "exam.finished";
     }
 }

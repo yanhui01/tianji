@@ -36,4 +36,9 @@ public interface ICouponService extends IService<Coupon> {
 
     List<CouponVO> queryIssuingCoupon();
 
+    void updateCouponById(@Valid CouponFormDTO dto);
+
+    void beginIssue(int shardIndex, int shardTotal);
+
+    void endIssue(int shardIndex, int shardTotal);
 }

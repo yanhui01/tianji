@@ -27,6 +27,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static com.tianji.common.constants.MqConstants.Exchange.LIKE_RECORD_EXCHANGE;
 import static com.tianji.common.constants.MqConstants.Key.LIKED_TIMES_KEY_TEMPLATE;
@@ -83,6 +84,10 @@ public class LikedRecordServiceRedisImpl extends ServiceImpl<LikedRecordMapper, 
                set.add(bizIds.get(i));
             }
         }
+/*        Set<Long> set = IntStream.range(0, objects.size())
+                .filter(i -> (boolean) objects.get(i))
+                .mapToObj(bizIds::get)
+                .collect(Collectors.toSet());*/
         return set;
     }
 

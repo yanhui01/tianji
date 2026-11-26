@@ -1,5 +1,6 @@
 package com.tianji.promotion.service.impl;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.tianji.api.cache.CategoryCache;
@@ -204,7 +205,6 @@ public class CouponServiceImpl extends ServiceImpl<CouponMapper, Coupon> impleme
             coupon.setIssueEndTime(c.getIssueEndTime());
             codeService.generateCodes(coupon);
         }
-        // todo 定时发放
     }
 
     private void cacheCouponInfo(Coupon coupon) {
@@ -255,5 +255,81 @@ public class CouponServiceImpl extends ServiceImpl<CouponMapper, Coupon> impleme
             vo.setReceived(unusedMap.getOrDefault(c.getId(), 0L) > 0);
         }
         return list;
+    }
+
+    @Override
+    public void updateCouponById(CouponFormDTO dto) {
+        //1. 拷贝属性
+        Coupon coupon = BeanUtils.copyBean(dto, Coupon.class);
+        updateById(coupon);
+        //2. 删除优惠券范围
+        Long couponId = coupon.getId();
+        couponScopeService.remove(new LambdaQueryWrapper<CouponScope>()
+                .eq(CouponScope::getCouponId, couponId));
+        //3. 不限定范围直接直接
+        if (!coupon.getSpecific()){
+            return;
+        }
+        //4 校验并报错新范围
+        List<Long> scopes = dto.getScopes();
+        if (CollUtils.isEmpty(scopes)) {
+            throw new BadRequestException("优惠券范围不能为空");
+        }
+        List<CouponScope> list = scopes.stream()
+                .map(bizId -> new CouponScope().setBizId(bizId).setCouponId(couponId))
+                .collect(Collectors.toList());
+        couponScopeService.saveBatch(list);
+
+    }
+
+    @Override
+    public void beginIssue(int shardIndex, int shardTotal) {
+        //1. 获取当前时间
+        LocalDateTime now = LocalDateTime.now();
+        //2. 查询待发放的优惠券
+        List<Coupon> coupons = lambdaQuery()
+                .eq(Coupon::getStatus, CouponStatus.UN_ISSUE)
+                .le(Coupon::getIssueBeginTime, now)
+                .apply("MOD(id, {0}) = {1}", shardTotal, shardIndex)
+                .list();
+        //3. 检验优惠券
+        if (CollUtils.isEmpty(coupons)) {
+            return;
+        }
+        //4. 更新优惠券状态
+        List<Long> ids = coupons.stream().map(Coupon::getId).collect(Collectors.toList());
+        lambdaUpdate()
+                .set(Coupon::getStatus, CouponStatus.ISSUING)
+                .in(Coupon::getId, ids)
+                .eq(Coupon::getStatus, CouponStatus.UN_ISSUE)
+                .update();
+        //5. 缓存优惠券信息
+        for (Coupon coupon : coupons) {
+            cacheCouponInfo(coupon);
+        }
+    }
+
+    @Override
+    public void endIssue(int shardIndex, int shardTotal) {
+        LocalDateTime now = LocalDateTime.now();
+        //1. 查"发放中 + 结束时间已到"的券
+        List<Coupon> coupons = lambdaQuery()
+                .eq(Coupon::getStatus, CouponStatus.ISSUING)
+                .le(Coupon::getIssueEndTime, now)
+                .apply("MOD(id, {0}) = {1}", shardTotal, shardIndex)
+                .list();
+        if (CollUtils.isEmpty(coupons)) {
+            return;
+        }
+        //2. 改状态为发放结束
+        List<Long> ids = coupons.stream().map(Coupon::getId).collect(Collectors.toList());
+        lambdaUpdate()
+                .set(Coupon::getStatus, CouponStatus.FINISHED)
+                .in(Coupon::getId, ids)
+                .eq(Coupon::getStatus, CouponStatus.ISSUING)
+                .update();
+        for (Long id : ids) {
+            redisTemplate.delete(PromotionConstants.COUPON_CACHE_KEY_PREFIX + id);
+        }
     }
 }

@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.tianji.learning.mapper.LearningLessonMapper">
+    <update id="expireLesson">
+        update learning_lesson
+        set status = 3
+        where expire_time &lt; #{now}
+    </update>
 
     <select id="queryTotalPlans" resultType="java.lang.Integer" parameterType="java.lang.Long">
         select sum(week_freq)

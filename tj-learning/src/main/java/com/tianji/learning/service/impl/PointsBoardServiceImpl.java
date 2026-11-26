@@ -1,10 +1,12 @@
 package com.tianji.learning.service.impl;
 
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.tianji.api.client.user.UserClient;
 import com.tianji.api.dto.user.UserDTO;
 import com.tianji.common.utils.CollUtils;
 import com.tianji.common.utils.DateUtils;
 import com.tianji.common.utils.UserContext;
+import com.tianji.learning.constants.LearningConstants;
 import com.tianji.learning.constants.RedisConstants;
 import com.tianji.learning.domain.po.PointsBoard;
 import com.tianji.learning.domain.query.PointsBoardQuery;
@@ -13,6 +15,7 @@ import com.tianji.learning.domain.vo.PointsBoardVO;
 import com.tianji.learning.mapper.PointsBoardMapper;
 import com.tianji.learning.service.IPointsBoardService;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.tianji.learning.utils.TableInfoContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.BoundZSetOperations;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -23,6 +26,8 @@ import javax.validation.constraints.Min;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
+
+import static com.tianji.learning.constants.LearningConstants.POINTS_BOARD_TABLE_PREFIX;
 
 /**
  * <p>
@@ -89,7 +94,19 @@ public class PointsBoardServiceImpl extends ServiceImpl<PointsBoardMapper, Point
     }
 
     private List<PointsBoard> queryHistoryBoardList(PointsBoardQuery query) {
-        return null;
+        //1.计算表名
+        TableInfoContext.setInfo(POINTS_BOARD_TABLE_PREFIX + query.getSeason());
+        //2。查询数据
+        Page<PointsBoard> page = page(query.toMpPage());
+        //3.数据处理
+        List<PointsBoard> records = page.getRecords();
+        if (CollUtils.isEmpty(records)){
+            return CollUtils.emptyList();
+        }
+        for (PointsBoard r : records) {
+            r.setRank(r.getId().intValue());
+        }
+        return records;
     }
 
     @Override
@@ -121,7 +138,16 @@ public class PointsBoardServiceImpl extends ServiceImpl<PointsBoardMapper, Point
     }
 
     private PointsBoard queryMyHistoryBoard(Long season) {
-        return null;
+        //1.获取当前用户id
+        Long userId = UserContext.getUser();
+        //2.计算表名
+        TableInfoContext.setInfo(POINTS_BOARD_TABLE_PREFIX + season);
+        //3.查询
+        Optional<PointsBoard> opt = lambdaQuery().eq(PointsBoard::getUserId, userId).oneOpt();
+        if (opt.isEmpty()) return null;
+        PointsBoard pointsBoard = opt.get();
+        pointsBoard.setRank(pointsBoard.getId().intValue());
+        return pointsBoard;
     }
 
     /**

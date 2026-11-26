@@ -21,6 +21,8 @@ spring:
           - dataId: shared-xxljob.yaml # 共享mq配置
           - data-id: shared-${spring.profiles.active}.yaml # 当前环境的共享覆盖配置
             refresh: false
+          - data-id: shared-seata.yaml # 共享seata配置
+            refresh: false
 tj:
   swagger:
     enable: true

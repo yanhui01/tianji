@@ -1,11 +1,13 @@
 package com.tianji.promotion.service.impl;
 
 import com.tianji.api.dto.promotion.CouponDiscountDTO;
+import com.tianji.api.dto.promotion.OrderCouponDTO;
 import com.tianji.api.dto.promotion.OrderCourseDTO;
 import com.tianji.common.utils.CollUtils;
 import com.tianji.common.utils.UserContext;
 import com.tianji.promotion.domain.po.Coupon;
 import com.tianji.promotion.domain.po.CouponScope;
+import com.tianji.promotion.enums.UserCouponStatus;
 import com.tianji.promotion.mapper.UserCouponMapper;
 import com.tianji.promotion.service.ICouponScopeService;
 import com.tianji.promotion.service.IDiscountService;
@@ -42,7 +44,8 @@ public class DiscountServiceImpl implements IDiscountService {
         //2.1.计算订单总价
         int totalAmount = orderCourses.stream().mapToInt(OrderCourseDTO::getPrice).sum();
         //2.2 筛选
-        List<Coupon> couponList = coupons.stream().filter(c -> DiscountStrategy.getDiscount(c.getDiscountType()).canUse(totalAmount, c))
+        List<Coupon> couponList = coupons.stream()
+                .filter(c -> DiscountStrategy.getDiscount(c.getDiscountType()).canUse(totalAmount, c))
                 .collect(Collectors.toList());
         if (CollUtils.isEmpty(couponList)) return CollUtils.emptyList();
         //3.排列组合出所有方案
@@ -65,8 +68,10 @@ public class DiscountServiceImpl implements IDiscountService {
         CountDownLatch latch = new CountDownLatch(solutions.size());
         for (List<Coupon> solution : solutions) {
             //4.2 异步计算
-            CompletableFuture.supplyAsync(()->calculateSolutionDiscount(solution, couponMap, orderCourses))
-                    .thenAccept(dto ->{
+            CompletableFuture.supplyAsync(
+                    ()->calculateSolutionDiscount(solution, couponMap, orderCourses),
+            discountSolutionExecutor
+            ).thenAccept(dto ->{
                         list.add(dto);
                         latch.countDown();
 
@@ -81,6 +86,17 @@ public class DiscountServiceImpl implements IDiscountService {
         }
         //5.筛出最优解
         return findBestSolution(list);
+    }
+
+    @Override
+    public CouponDiscountDTO queryDiscountDetailByOrder(OrderCouponDTO orderCouponDTO) {
+        //1.查询用户优惠券
+        List<Long> userCouponIds = orderCouponDTO.getUserCouponIds();
+        List<Coupon> coupons = userCouponMapper.queryMyCouponByUserIds(userCouponIds, UserCouponStatus.UNUSED);
+        if (CollUtils.isEmpty(coupons)) return null;
+        //2.查询优惠券可用课程
+        Map<Coupon, List<OrderCourseDTO>> availableCoupon = findAvailableCoupon(coupons, orderCouponDTO.getCourseList());
+        return calculateSolutionDiscount(coupons, availableCoupon, orderCouponDTO.getCourseList());
     }
 
     private List<CouponDiscountDTO> findBestSolution(List<CouponDiscountDTO> list) {
@@ -121,6 +137,7 @@ public class DiscountServiceImpl implements IDiscountService {
         CouponDiscountDTO dto = new CouponDiscountDTO();
         //2.初始化折扣明细
         Map<Long, Integer> detailMap = courses.stream().collect(Collectors.toMap(OrderCourseDTO::getId, oc -> 0));
+        dto.setDiscountDetail(detailMap);
         //3.计算折扣
         for (Coupon coupon : solution) {
             //3.1.获取优惠券限定范围对应的课程 (课程原价 - 折扣明细)
@@ -138,7 +155,7 @@ public class DiscountServiceImpl implements IDiscountService {
             //3.5 计算优惠明细
             calculateDiscountDetails(availableCourses, totalAmount, discountAmount, detailMap);
             // 更新dto
-            dto.getIds().add(coupon.getId());
+            dto.getIds().add(coupon.getCreater());
             dto.getRules().add(discount.getRule(coupon));
             dto.setDiscountAmount(dto.getDiscountAmount() + discountAmount);
 
@@ -150,11 +167,11 @@ public class DiscountServiceImpl implements IDiscountService {
     private void calculateDiscountDetails(List<OrderCourseDTO> courses, int totalAmount, int discountAmount,
                                           Map<Long, Integer> detailMap) {
         int times = 0;
-        int discount = 0;
         int remainDiscount = discountAmount;
         for (OrderCourseDTO course : courses) {
             // 更新课程已计算的数量
             times++;
+            int discount;
             if (times == courses.size()) {
                 // 是最后一个课程 总折扣金额 - 之前所有商品的折扣金额之和
                 discount = remainDiscount;

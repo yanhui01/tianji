@@ -15,6 +15,7 @@ import com.tianji.common.exceptions.BadRequestException;
 import com.tianji.common.utils.*;
 import com.tianji.learning.domain.po.LearningLesson;
 import com.tianji.learning.domain.po.LearningRecord;
+import com.tianji.learning.domain.po.PointsRecord;
 import com.tianji.learning.domain.vo.LearningLessonVO;
 import com.tianji.learning.domain.vo.LearningPlanPageVO;
 import com.tianji.learning.domain.vo.LearningPlanVO;
@@ -22,15 +23,19 @@ import com.tianji.learning.enums.LessonStatus;
 import com.tianji.learning.enums.PlanStatus;
 import com.tianji.learning.mapper.LearningLessonMapper;
 import com.tianji.learning.mapper.LearningRecordMapper;
+import com.tianji.learning.mapper.PointsRecordMapper;
 import com.tianji.learning.service.ILearningLessonService;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.tianji.learning.service.IPointsRecordService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.TemporalAdjusters;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -50,6 +55,7 @@ public class LearningLessonServiceImpl extends ServiceImpl<LearningLessonMapper,
 
     private final CatalogueClient catalogueClient;
     private final LearningRecordMapper recordMapper;
+    private final PointsRecordMapper pointsRecordMapper;
     @Override
     @Transactional
     public void addUserLesson(Long userId, List<Long> courseIds) {
@@ -306,8 +312,10 @@ public class LearningLessonServiceImpl extends ServiceImpl<LearningLessonMapper,
         // 3.2. 本周总的计划学习的小节数量
         Integer weekTotalPlan = getBaseMapper().queryTotalPlans(userId);
         result.setWeekTotalPlan(weekTotalPlan);
-        // todo 3.3 本周学习积分
-
+        // 3.3 本周学习积分
+        List<PointsRecord> points = pointsRecordMapper.queryMyPointsToday(userId, begin, end);
+        int weekPoints = points.stream().mapToInt(PointsRecord::getPoints).sum();
+        result.setWeekPoints(weekPoints);
         // 4. 查询分页数据
         // 4.1. 分页查询课表信息和学习计划信息
         Page<LearningLesson> p = lambdaQuery()
